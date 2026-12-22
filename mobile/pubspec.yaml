@@ -1,0 +1,27 @@
+name: cryptoshield_mobile
+description: CryptoShield secure messaging app starter.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  http: ^1.6.0
+  http_parser: ^4.1.2
+  web_socket_channel: ^3.0.3
+  file_picker: ^13.6.3
+  video_player: ^2.10.1
+  gal: ^3.0.1
+  pdfrx: ^3.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

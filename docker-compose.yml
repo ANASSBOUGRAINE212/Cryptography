@@ -1,0 +1,99 @@
+name: cryptoshield
+
+x-service: &service
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  restart: unless-stopped
+  environment: &service-environment
+    CRYPTOSHIELD_DB: /data/cryptoshield.sqlite3
+    CRYPTOSHIELD_ATTACK_SIGNAL: /data/attack_signal.txt
+    CRYPTOSHIELD_TOKEN_SECRET: ${CRYPTOSHIELD_TOKEN_SECRET:-local-development-secret-change-before-deploy}
+    CRYPTOSHIELD_MONITOR_PASSWORD: ${CRYPTOSHIELD_MONITOR_PASSWORD:-}
+  volumes:
+    - cryptoshield-data:/data
+  healthcheck: &healthcheck
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:' + __import__('os').environ['SERVICE_PORT'] + '/_health', timeout=2)"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+    start_period: 10s
+
+services:
+  identity:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "backend.services.identity.main:app", "--host", "0.0.0.0", "--port", "8101"]
+    expose: ["8101"]
+    environment:
+      <<: *service-environment
+      SERVICE_PORT: "8101"
+
+  contacts:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "backend.services.contacts.main:app", "--host", "0.0.0.0", "--port", "8102"]
+    expose: ["8102"]
+    environment:
+      <<: *service-environment
+      SERVICE_PORT: "8102"
+    depends_on:
+      identity: {condition: service_healthy}
+
+  messaging:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "backend.services.messaging.main:app", "--host", "0.0.0.0", "--port", "8103"]
+    expose: ["8103"]
+    environment:
+      <<: *service-environment
+      SERVICE_PORT: "8103"
+      SECURITY_SERVICE_URL: http://security:8104
+    depends_on:
+      contacts: {condition: service_healthy}
+
+  security:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "backend.services.security.main:app", "--host", "0.0.0.0", "--port", "8104"]
+    expose: ["8104"]
+    environment:
+      <<: *service-environment
+      SERVICE_PORT: "8104"
+    depends_on:
+      messaging: {condition: service_healthy}
+
+  monitor:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "backend.services.monitor.main:app", "--host", "0.0.0.0", "--port", "8105"]
+    expose: ["8105"]
+    environment:
+      <<: *service-environment
+      SERVICE_PORT: "8105"
+    depends_on:
+      security: {condition: service_healthy}
+
+  gateway:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "backend.services.gateway:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8080:8000"
+    environment:
+      <<: *service-environment
+      SERVICE_PORT: "8000"
+      IDENTITY_SERVICE_URL: http://identity:8101
+      CONTACTS_SERVICE_URL: http://contacts:8102
+      MESSAGING_SERVICE_URL: http://messaging:8103
+      SECURITY_SERVICE_URL: http://security:8104
+      MONITOR_SERVICE_URL: http://monitor:8105
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    depends_on:
+      identity: {condition: service_healthy}
+      contacts: {condition: service_healthy}
+      messaging: {condition: service_healthy}
+      security: {condition: service_healthy}
+      monitor: {condition: service_healthy}
+
+volumes:
+  cryptoshield-data:
